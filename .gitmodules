@@ -1,0 +1,3 @@
+[submodule "fossbilling-registrar-openprovider"]
+	path = fossbilling-registrar-openprovider
+	url = https://github.com/tenantninja/fossbilling-registrar-openprovider.git
