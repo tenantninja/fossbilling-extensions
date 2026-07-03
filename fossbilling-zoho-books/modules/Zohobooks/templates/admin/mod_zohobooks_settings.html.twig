@@ -1,0 +1,145 @@
+{% extends "layout_default.html.twig" %}
+{% block content %}
+<div class="card">
+    <div class="card-body">
+        <h3>{{ 'Zoho Books Sync'|trans }}</h3>
+
+        <div id="zb-status" class="mb-3"></div>
+
+        <button class="btn btn-dark" id="zb-connect-btn">{{ 'Connect to Zoho'|trans }}</button>
+
+        <hr>
+
+        <div class="row g-3" id="zb-settings-form">
+            <div class="col-lg-4">
+                <label class="form-label">{{ 'Zoho organization ID'|trans }}</label>
+                <input class="form-control" id="zb-org-id" type="text">
+            </div>
+            <div class="col-lg-4">
+                <label class="form-label">{{ 'Hosting revenue account ID'|trans }}</label>
+                <input class="form-control" id="zb-account-hosting" type="text">
+            </div>
+            <div class="col-lg-4">
+                <label class="form-label">{{ 'Domains revenue account ID'|trans }}</label>
+                <input class="form-control" id="zb-account-domains" type="text">
+            </div>
+            <div class="col-lg-4">
+                <label class="form-label">{{ 'Cron interval (minutes)'|trans }}</label>
+                <input class="form-control" id="zb-cron-interval" type="number" min="1">
+            </div>
+            <div class="col-lg-6">
+                <label class="form-label">{{ 'Excluded client IDs (comma-separated, e.g. internal/staff accounts)'|trans }}</label>
+                <input class="form-control" id="zb-excluded-ids" type="text">
+            </div>
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="zb-sync-contacts">
+                    <label class="form-check-label">{{ 'Sync contacts'|trans }}</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="zb-sync-invoices">
+                    <label class="form-check-label">{{ 'Sync invoices'|trans }}</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="zb-sync-payments">
+                    <label class="form-check-label">{{ 'Sync payments'|trans }}</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <button class="btn btn-primary" id="zb-save-btn">{{ 'Save settings'|trans }}</button>
+                <button class="btn btn-outline-dark" id="zb-run-sync-btn">{{ 'Run sync now'|trans }}</button>
+            </div>
+        </div>
+
+        <hr>
+
+        <h5>{{ 'Sync Log'|trans }}</h5>
+        <table class="table" id="zb-log-table">
+            <thead>
+                <tr>
+                    <th>{{ 'Started'|trans }}</th>
+                    <th>{{ 'Type'|trans }}</th>
+                    <th>{{ 'Status'|trans }}</th>
+                    <th>{{ 'Contacts'|trans }}</th>
+                    <th>{{ 'Invoices'|trans }}</th>
+                    <th>{{ 'Payments'|trans }}</th>
+                    <th>{{ 'Errors'|trans }}</th>
+                </tr>
+            </thead>
+            <tbody id="zb-log-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const redirectUri = window.location.origin + '/index.php/admin/zohobooks/oauth_callback';
+
+    function loadConfig() {
+        FOSSBilling.api.admin.post('zohobooks/get_config', {}, function (cfg) {
+            document.getElementById('zb-status').textContent = cfg.connected
+                ? "{{ 'Connected to Zoho.'|trans }}"
+                : "{{ 'Not connected.'|trans }}";
+            document.getElementById('zb-org-id').value = cfg.org_id;
+            document.getElementById('zb-account-hosting').value = cfg.account_id_hosting;
+            document.getElementById('zb-account-domains').value = cfg.account_id_domains;
+            document.getElementById('zb-cron-interval').value = cfg.cron_interval_minutes;
+            document.getElementById('zb-excluded-ids').value = cfg.excluded_client_ids;
+            document.getElementById('zb-sync-contacts').checked = cfg.sync_contacts_enabled;
+            document.getElementById('zb-sync-invoices').checked = cfg.sync_invoices_enabled;
+            document.getElementById('zb-sync-payments').checked = cfg.sync_payments_enabled;
+        });
+    }
+
+    function loadLog() {
+        FOSSBilling.api.admin.post('zohobooks/get_log', {limit: 20}, function (rows) {
+            const body = document.getElementById('zb-log-body');
+            body.innerHTML = '';
+            rows.forEach(function (row) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td>' + row.started_at + '</td>' +
+                    '<td>' + row.run_type + '</td>' +
+                    '<td>' + row.status + '</td>' +
+                    '<td>' + row.contacts_created + ' / ' + row.contacts_updated + '</td>' +
+                    '<td>' + row.invoices_created + '</td>' +
+                    '<td>' + row.payments_marked + '</td>' +
+                    '<td>' + (row.errors.length ? row.errors.length + ' error(s)' : '') + '</td>';
+                body.appendChild(tr);
+            });
+        });
+    }
+
+    document.getElementById('zb-connect-btn').addEventListener('click', function () {
+        FOSSBilling.api.admin.post('zohobooks/oauth_authorize_url', {redirect_uri: redirectUri}, function (res) {
+            window.location.href = res.url;
+        });
+    });
+
+    document.getElementById('zb-save-btn').addEventListener('click', function () {
+        FOSSBilling.api.admin.post('zohobooks/set_config', {
+            zoho_org_id: document.getElementById('zb-org-id').value,
+            account_id_hosting: document.getElementById('zb-account-hosting').value,
+            account_id_domains: document.getElementById('zb-account-domains').value,
+            cron_interval_minutes: document.getElementById('zb-cron-interval').value,
+            excluded_client_ids: document.getElementById('zb-excluded-ids').value,
+            sync_contacts_enabled: document.getElementById('zb-sync-contacts').checked,
+            sync_invoices_enabled: document.getElementById('zb-sync-invoices').checked,
+            sync_payments_enabled: document.getElementById('zb-sync-payments').checked,
+        }, function () {
+            loadConfig();
+        });
+    });
+
+    document.getElementById('zb-run-sync-btn').addEventListener('click', function () {
+        document.getElementById('zb-status').textContent = "{{ 'Running sync...'|trans }}";
+        FOSSBilling.api.admin.post('zohobooks/run_sync', {}, function () {
+            loadConfig();
+            loadLog();
+        });
+    });
+
+    loadConfig();
+    loadLog();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,7 @@
+{
+  "id": "zohobooks",
+  "type": "mod",
+  "name": "Zoho Books Sync",
+  "description": "Two-way link and one-way (FOSSBilling -> Zoho) sync of contacts, invoices, and payments to Zoho Books.",
+  "version": "1.0.0"
+}
